@@ -5,14 +5,15 @@
   "scripts": {
     "dev": "next dev -p 4620",
     "build": "next build && npm run build:jobs",
-    "build:jobs": "esbuild src/jobs/worker.ts src/jobs/migrate.ts src/jobs/seed.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist --out-extension:.js=.cjs --external:pg-native --alias:@=./src",
+    "build:jobs": "esbuild src/jobs/worker.ts src/jobs/migrate.ts src/jobs/seed.ts src/jobs/import-legacy.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist --out-extension:.js=.cjs --external:pg-native --alias:@=./src",
     "start": "next start -p 4620",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/**/*.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/jobs/migrate.ts",
     "db:seed": "tsx src/jobs/seed.ts",
-    "worker": "tsx src/jobs/worker.ts"
+    "worker": "tsx src/jobs/worker.ts",
+    "import:anterior": "tsx src/jobs/import-legacy.ts"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

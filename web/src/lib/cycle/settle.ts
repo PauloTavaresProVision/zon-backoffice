@@ -1,6 +1,7 @@
 // Depois do pagamento: baixa do título no IXC e criação do título do período seguinte.
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { logActivity } from "@/lib/activity";
+import { alertAdmin } from "@/lib/alerts";
 import { db, schema } from "@/lib/db";
 import { cycleMode } from "@/lib/env";
 import { date, isoDay, kz } from "@/lib/format";
@@ -97,6 +98,7 @@ async function settleOne(paymentId: number, client: IxcClient): Promise<SettleRe
     ].filter(Boolean).join(" · "),
     meta: { paymentId: p.id, receivable: r.id, next: next?.id ?? null },
   });
+  if (note) await alertAdmin(`already:${p.id}`, `referência ${p.reference} paga, mas ${note}. Confirmar se o cliente pagou duas vezes.`, { once: true });
   return { settled: !note, next: next?.id ?? null, note };
 }
 
@@ -164,6 +166,7 @@ export async function settlePaidInIxc(opts: { limit?: number; onlyIds?: number[]
   let done = 0;
   let failed = 0;
   let skipped = 0;
+  let lastError = "";
   for (const id of ids) {
     try {
       const r = await settleOne(id, client);
@@ -171,9 +174,11 @@ export async function settlePaidInIxc(opts: { limit?: number; onlyIds?: number[]
       else skipped += 1;
     } catch (err) {
       failed += 1;
+      lastError = (err instanceof Error ? err.message : String(err)).slice(0, 120);
       await recordFailure(id, err);
     }
   }
+  if (failed) await alertAdmin("baixa", `${failed} ${failed === 1 ? "baixa falhou" : "baixas falharam"} no IXC (${lastError}). Nova tentativa automática; ver Cobrança.`);
   if (failed && !done && !skipped) throw new Error(`${failed} baixas falharam; nova tentativa automática`);
   return `${done} baixas no IXC` + (skipped ? ` · ${skipped} já estavam liquidados` : "") + (failed ? ` · ${failed} falharam` : "");
 }

@@ -77,11 +77,20 @@ O webhook a dar à AppyPay é `<APP_URL>/api/appypay/webhook/<APPYPAY_WEBHOOK_SE
 1. Pôr credenciais **novas** do IXC, AppyPay e WeSender no `.env` (não reutilizar as do sistema antigo).
 2. `CYCLE_MODE=simulacao` durante uns dias: comparar em **Cobrança** o que o backoffice faria com o que o sistema antigo fez.
 3. Testar o envio com `SMS_TEST_PHONE` (todas as SMS vão para esse número) e o botão "Enviar SMS de teste" nas Definições.
-4. No dia da mudança (dia D):
-   - no sistema antigo, desligar **a criação de referências e as SMS**, mas manter a confirmação de pagamentos e as baixas, para as referências que ele já emitiu;
-   - pôr `CYCLE_FROM_DUE` = D + 8 dias: os títulos que vencem antes disso já têm referência do sistema antigo e ficam com ele;
-   - esvaziar `SMS_TEST_PHONE`, pôr `CYCLE_MODE=ativo`, configurar o webhook na AppyPay e reiniciar o `worker` e o `web`.
-5. Uns 40 dias depois, quando as referências do sistema antigo já expiraram, desligar o resto do sistema antigo e esvaziar `CYCLE_FROM_DUE`.
+4. No dia da mudança (dia D), o backoffice fica com tudo de uma vez:
+   - **parar as tarefas do sistema antigo** (o serviço dos jobs): deixa de criar referências, enviar SMS e dar baixas;
+   - no `.env` do backoffice: `APPYPAY_WEBHOOK_KEY` = a mesma chave do webhook do sistema antigo (`AppyPay:WebhookKey`), `ALERT_SMS_PHONE` = telemóvel do administrador, `LEGACY_DATABASE_URL` = a base de dados do sistema antigo (só é lida); depois `docker compose up -d --force-recreate web worker`;
+   - **Sincronizar o IXC** nas Definições (os títulos têm de estar cá antes da importação);
+   - `docker compose exec worker node dist/import-legacy.cjs` mostra o que vem e o que fica de fora: referências por pagar, expiradas há menos de 30 dias (ainda podem ser pagas), pagas sem baixa no IXC e os avisos de 7, 3 e 1 dia já enviados. Com `--aplicar` grava. Pode repetir-se: o que já foi importado fica igual;
+   - no Nginx Proxy Manager, apontar o host do sistema antigo (`connectis-cobranca-api.bytedigital.co.ao`) para `zon-backoffice-web-1:3000`. O webhook que já está registado na AppyPay (`/api/v1/payment/webhook/incoming-payments`, chave no cabeçalho `X-AppyPay-Webhook-Key`) passa a chegar aqui sem mexer no portal;
+   - esvaziar `SMS_TEST_PHONE`, pôr `CYCLE_MODE=ativo` e reiniciar o `worker` e o `web`.
+
+   As referências importadas são confirmadas pelo webhook e pela verificação de 10 em 10 min, têm baixa no IXC e não repetem os avisos já enviados. Se a base antiga estiver noutro contentor, o `LEGACY_DATABASE_URL` tem de usar um endereço que o contentor `worker` alcance (ex.: o IP interno do servidor e a porta publicada).
+5. Sem importação, a alternativa é deixar o sistema antigo com as referências que já emitiu: desligar nele só a criação de referências e as SMS, pôr `CYCLE_FROM_DUE` = D + 8 dias e, uns 40 dias depois, desligar o resto e esvaziar `CYCLE_FROM_DUE`.
+
+**Opções do contrato no IXC** respeitadas pelo ciclo: isento (sem referências nem SMS), "não avisar até" (sem SMS até esse dia), aviso de atraso desligado (sem SMS depois do vencimento). Na ficha do cliente aparecem também "não bloquear até", bloqueio automático e "pago até". Bloquear e desbloquear continua a ser a automação do IXC.
+
+**Alertas ao administrador** (`ALERT_SMS_PHONE`): uma SMS quando uma tarefa falha (IXC ou AppyPay sem resposta), quando baixas no IXC falham ou referências ficam por criar (no máximo uma por problema a cada `ALERT_THROTTLE_MINUTES`, 60 por omissão), e uma só vez por pagamento com valor diferente, em duplicado ou já liquidado no IXC.
 
 Se um título pago no backoffice já estiver liquidado no IXC (por exemplo, pago também com a referência antiga), fica um aviso no histórico do cliente para confirmar se pagou duas vezes.
 

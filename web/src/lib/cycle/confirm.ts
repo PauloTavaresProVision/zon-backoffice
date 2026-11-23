@@ -2,6 +2,7 @@
 import { and, asc, eq, gte, inArray, isNotNull, like, ne, notLike, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { logActivity } from "@/lib/activity";
+import { alertAdmin } from "@/lib/alerts";
 import { appypay, isPaidStatus, type AppyPayCharge, type AppyPayClient } from "@/lib/appypay";
 import { db, schema } from "@/lib/db";
 import { kz, monthLabel, refFmt } from "@/lib/format";
@@ -41,6 +42,7 @@ export async function applyCharge(paymentId: number, charge: AppyPayCharge): Pro
       message: `A AppyPay indica **${kz(charge.amount)}** pagos na referência **${refFmt(p.reference)}**, mas eram **${kz(p.amountKz)}**. Verificar à mão.`,
       meta: { paymentId: p.id, chargeId: charge.id },
     });
+    await alertAdmin(`mismatch:${p.id}`, `referência ${refFmt(p.reference)} paga com ${kz(charge.amount)} em vez de ${kz(p.amountKz)}. Verificar à mão.`, { once: true });
     return "amount_mismatch";
   }
   const paidAt = parseProviderDate(charge.providerPaidAt) ?? parseProviderDate(charge.updatedAt) ?? new Date();
@@ -127,6 +129,7 @@ async function samePeriodCleanup(p: typeof schema.payments.$inferSelect): Promis
         message: `Pagamento em duplicado: o mesmo período já tinha sido pago com a referência **${refFmt(o.reference)}**. Verificar à mão (devolver ou abater no período seguinte).`,
         meta: { paymentId: p.id, other: o.id },
       });
+      await alertAdmin(`duplicate:${p.id}`, `pagamento em duplicado: a referência ${refFmt(p.reference)} pagou um período já pago com ${refFmt(o.reference)}.`, { once: true });
     }
   }
 }
@@ -269,9 +272,16 @@ export async function handleWebhook(body: unknown): Promise<WebhookOutcome> {
   if (!p) return handleTestWebhook(a.client, id, refNumber);
   if (p.status === "paid") return { status: 200, message: "Já estava paga" };
 
-  const chargeId = p.appypayId && !p.appypayId.startsWith(NO_ID) ? p.appypayId : id;
-  if (!chargeId) return { status: 202, message: "Sem id de cobrança para verificar" };
-  const charge = await a.client.getCharge(chargeId);
+  // Primeiro o id da notificação (o da cobrança); depois o guardado na criação, que nas referências
+  // importadas do sistema anterior pode não ser o da cobrança. applyCharge confirma que é desta referência.
+  const stored = p.appypayId && !p.appypayId.startsWith(NO_ID) ? p.appypayId : null;
+  const chargeIds = [...new Set([id, stored].filter((x): x is string => !!x))];
+  if (!chargeIds.length) return { status: 202, message: "Sem id de cobrança para verificar" };
+  let charge: AppyPayCharge | null = null;
+  for (const chargeId of chargeIds) {
+    charge = await a.client.getCharge(chargeId);
+    if (charge) break;
+  }
   if (!charge) return { status: 404, message: "Cobrança não encontrada na AppyPay" };
   const outcome = await applyCharge(p.id, charge);
   await db().update(P).set({ appypayCheckedAt: new Date() }).where(eq(P.id, p.id));

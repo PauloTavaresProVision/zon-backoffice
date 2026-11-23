@@ -1,5 +1,6 @@
 // Tarefas automáticas: ciclo de cobrança (IXC, AppyPay, SMS), faturas no OfficeGest e expiração de referências.
 import { desc, eq } from "drizzle-orm";
+import { alertAdmin } from "@/lib/alerts";
 import { appypay } from "@/lib/appypay";
 import { db, pool, schema } from "@/lib/db";
 import { cycleMode } from "@/lib/env";
@@ -32,6 +33,8 @@ async function hasBacklog(query: string, params: unknown[] = []): Promise<boolea
 async function run(key: keyof typeof JOBS, fn: () => Promise<string>, quiet = false): Promise<void> {
   const r = await runJob(JOBS[key].name, fn);
   if (r.ran && (!quiet || !r.ok)) log(`${JOBS[key].label}: ${r.summary}`);
+  // As baixas avisam por si (também quando só parte falha)
+  if (r.ran && !r.ok && key !== "settle") await alertAdmin(`job:${key}`, `falhou "${JOBS[key].label}": ${r.summary ?? "sem detalhe"}`);
 }
 
 async function ixcSync(): Promise<void> {

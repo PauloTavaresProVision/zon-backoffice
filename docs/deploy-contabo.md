@@ -132,4 +132,4 @@ Se a notificação não entrar, os erros do webhook aparecem em `docker compose 
 
 - **Boxes ZON TV**: o servidor a pôr na app é `https://backoffice.zon.ao`.
 - **Webhook da AppyPay** ao passar o ciclo para `ativo`: o mesmo URL da chave do passo 3.
-- **Passar a cobrar e a faturar**: ver "Passar do sistema antigo para o backoffice" e "Passar para produção" no README. Só depois de desligar as tarefas do sistema antigo.
+- **Passar a cobrar e a faturar**: ver "Passar do sistema antigo para o backoffice" (importação das referências, mesma chave do webhook e o host do sistema antigo apontado para `zon-backoffice-web-1:3000`) e "Passar para produção" no README. Só depois de parar as tarefas do sistema antigo.
