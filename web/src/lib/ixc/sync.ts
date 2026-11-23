@@ -125,13 +125,20 @@ export async function syncIxc(): Promise<string> {
       amountKz: openAmountByContract.get(k.id) ?? planByIxc.get(k.id_vd_contrato)?.priceKz ?? null,
       paidUntil: fromIxcDate(k.pago_ate_data),
       activatedAt: fromIxcDate(k.data_ativacao),
+      exempt: k.isentar_contrato === "S",
+      noAlertUntil: fromIxcDate(k.nao_avisar_ate),
+      lateNotice: k.aviso_atraso !== "N",
+      autoBlock: k.bloqueio_automatico ? k.bloqueio_automatico === "S" : null,
+      noBlockUntil: fromIxcDate(k.nao_bloquear_ate),
       syncedAt: startedAt,
     }))).onConflictDoUpdate({
       target: schema.contracts.ixcId,
       set: {
         customerId: sql`excluded.customer_id`, planId: sql`excluded.plan_id`, ixcPlanId: sql`excluded.ixc_plan_id`,
         status: sql`excluded.status`, internetStatus: sql`excluded.internet_status`, amountKz: sql`excluded.amount_kz`,
-        paidUntil: sql`excluded.paid_until`, activatedAt: sql`excluded.activated_at`, syncedAt: startedAt,
+        paidUntil: sql`excluded.paid_until`, activatedAt: sql`excluded.activated_at`,
+        exempt: sql`excluded.exempt`, noAlertUntil: sql`excluded.no_alert_until`, lateNotice: sql`excluded.late_notice`,
+        autoBlock: sql`excluded.auto_block`, noBlockUntil: sql`excluded.no_block_until`, syncedAt: startedAt,
       },
     });
   }

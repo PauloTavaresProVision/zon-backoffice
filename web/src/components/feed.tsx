@@ -15,6 +15,8 @@ const KINDS: Record<string, { Icon: LucideIcon; tone?: "good" | "gold" | "crit" 
   "ixc.already_settled": { Icon: TriangleAlert, tone: "crit" },
   "sms.sent": { Icon: MessageSquare, tone: "gold" },
   "sms.failed": { Icon: MessageSquareX, tone: "crit" },
+  "alert.sent": { Icon: TriangleAlert, tone: "crit" },
+  "alert.failed": { Icon: MessageSquareX, tone: "crit" },
   "invoice.issued": { Icon: FileText },
   "invoice.cancelled": { Icon: FileX, tone: "crit" },
   "invoice.link": { Icon: Send },

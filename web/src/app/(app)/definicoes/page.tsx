@@ -7,6 +7,7 @@ import { boxStats } from "@/lib/boxes/queries";
 import { appypayConfig, cycleMode, env, ixcConfig, officegestConfig, smsConfig } from "@/lib/env";
 import { TEST_AMOUNT_KZ, TEST_DAYS, recentTestReferences, testStatusLabel } from "@/lib/cycle/test-reference";
 import { ago, date, dateTime, int, kz, phoneFmt, refFmt } from "@/lib/format";
+import { angolaMobile } from "@/lib/phone";
 import { JOBS } from "@/lib/jobs";
 import { typeLabel } from "@/lib/officegest";
 import { jobStatus, officegestLinkStats } from "@/lib/queries";
@@ -126,11 +127,15 @@ export default async function DefinicoesPage() {
                       <div className="kv-row"><span>Serviço</span><strong className="mono">{new URL(ap.url).host}</strong></div>
                       <div className="kv-row"><span>Entidade</span><strong className="mono">{ap.entity}</strong></div>
                       <div className="kv-row"><span>Webhook</span><strong>{ap.webhookSecret && ap.webhookSecret.length >= 24 ? "configurado" : <span className="sms-fail">sem segredo</span>}</strong></div>
+                      <div className="kv-row"><span>Webhook já registado</span><strong>{env().APPYPAY_WEBHOOK_KEY?.trim() ? "chave configurada" : <span className="muted">sem chave</span>}</strong></div>
                       <div className="kv-row"><span>Confirmação</span><strong>webhook + a cada 10 min</strong></div>
                     </div>
                   ) : <small className="text-2" style={{ fontSize: 12 }}>Preencher as variáveis APPYPAY_* no .env do servidor.</small>}
                   {ap?.webhookSecret ? (
                     <small className="text-2" style={{ fontSize: 12 }}>URL a dar à AppyPay: <span className="mono">{env().APP_URL.replace(/\/+$/, "")}/api/appypay/webhook/••••</span> (o segredo está no .env)</small>
+                  ) : null}
+                  {ap && env().APPYPAY_WEBHOOK_KEY?.trim() ? (
+                    <small className="text-2" style={{ fontSize: 12 }}>Também recebe o webhook já registado na AppyPay em <span className="mono">/api/v1/payment/webhook/incoming-payments</span>: basta apontar o domínio desse webhook para este servidor.</small>
                   ) : null}
                 </div>
                 <div className="int-card">
@@ -150,6 +155,7 @@ export default async function DefinicoesPage() {
                       <div className="kv-row"><span>Horário</span><strong>das 8h às 20h (Luanda)</strong></div>
                       <div className="kv-row"><span>Destino</span><strong>{sms.testPhone ? `só ${phoneFmt(sms.testPhone)} (testes)` : "telemóvel do cliente"}</strong></div>
                       <div className="kv-row"><span>Linha “Dúvidas”</span><strong>{env().SMS_SUPPORT_PHONE?.trim() || "sem"}</strong></div>
+                      <div className="kv-row"><span>Alertas ao administrador</span><strong>{angolaMobile(env().ALERT_SMS_PHONE) ? `${phoneFmt(env().ALERT_SMS_PHONE!)} · no máximo 1 por problema a cada ${env().ALERT_THROTTLE_MINUTES} min` : <span className="muted">desligados (ALERT_SMS_PHONE)</span>}</strong></div>
                     </div>
                   ) : <small className="text-2" style={{ fontSize: 12 }}>Preencher WESENDER_URL e WESENDER_KEY no .env do servidor.</small>}
                 </div>
@@ -265,7 +271,7 @@ export default async function DefinicoesPage() {
                 <div className="kv-row"><span>Palavras-passe</span><strong>scrypt, mínimo 12 caracteres</strong></div>
                 <div className="kv-row"><span>Tentativas de entrada</span><strong>8 falhadas bloqueiam 15 min</strong></div>
                 <div className="kv-row"><span>Links públicos de faturas</span><strong>Assinados, expiram em 30 dias</strong></div>
-                <div className="kv-row"><span>Webhook da AppyPay</span><strong>Segredo no URL; o pagamento é confirmado de novo na AppyPay</strong></div>
+                <div className="kv-row"><span>Webhook da AppyPay</span><strong>Segredo no URL (ou a chave X-AppyPay-Webhook-Key no endereço do sistema anterior); o pagamento é confirmado de novo na AppyPay</strong></div>
                 <div className="kv-row"><span>Boxes</span><strong>Chave RSA própria de cada box; aprovação com o código da TV; cada sincronização assinada sobre um desafio de 60 s</strong></div>
                 <div className="kv-row"><span>Perfis</span><strong>Administrador · Operador · Consulta</strong></div>
               </div>

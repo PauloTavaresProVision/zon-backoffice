@@ -97,6 +97,13 @@ export const contracts = pgTable("contracts", {
   amountKz: integer("amount_kz"),
   paidUntil: date("paid_until", { mode: "string" }),
   activatedAt: date("activated_at", { mode: "string" }),
+  // Opções do contrato no IXC. Isento: sem referências nem SMS. Até noAlertUntil (inclusive) não há SMS;
+  // sem aviso de atraso, não há SMS depois do vencimento. O bloqueio é do IXC: só se mostra.
+  exempt: boolean("exempt").notNull().default(false),
+  noAlertUntil: date("no_alert_until", { mode: "string" }),
+  lateNotice: boolean("late_notice").notNull().default(true),
+  autoBlock: boolean("auto_block"),
+  noBlockUntil: date("no_block_until", { mode: "string" }),
   syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
   createdAt: createdAt(),
 }, (t) => [index("contracts_customer_idx").on(t.customerId)]);

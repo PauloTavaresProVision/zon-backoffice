@@ -42,6 +42,9 @@ const schema = z.object({
   APPYPAY_ENTITY: z.string().default("11700"),
   // Segredo nosso no URL do webhook (a AppyPay não assina as notificações)
   APPYPAY_WEBHOOK_SECRET: z.string().optional(),
+  // Chave do webhook que já está registado na AppyPay (cabeçalho X-AppyPay-Webhook-Key), para receber
+  // as notificações no endereço antigo /api/v1/payment/webhook/incoming-payments
+  APPYPAY_WEBHOOK_KEY: z.string().optional(),
 
   WESENDER_URL: z.string().url().optional().or(z.literal("")),
   WESENDER_KEY: z.string().optional(),
@@ -49,6 +52,11 @@ const schema = z.object({
   SMS_TEST_PHONE: z.string().optional(),
   // Linha "Dúvidas:" no fim das SMS (vazio = sem a linha)
   SMS_SUPPORT_PHONE: z.string().optional(),
+  // Telemóvel do administrador para alertas de falhas (vazio = sem alertas) e minutos entre alertas iguais
+  ALERT_SMS_PHONE: z.string().optional(),
+  ALERT_THROTTLE_MINUTES: z.coerce.number().int().min(5).default(60),
+  // Base de dados do sistema de cobrança anterior, só para a importação da passagem (npm run import:anterior)
+  LEGACY_DATABASE_URL: z.string().optional(),
   // Só no perfil dev: URL dos simuladores, ativa o botão "Simular pagamento"
   DEV_MOCKS_URL: z.string().url().optional().or(z.literal("")),
 });

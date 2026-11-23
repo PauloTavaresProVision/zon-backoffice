@@ -46,6 +46,19 @@ function contractState(status: string, internet: string | null): StateDef {
   return { label: "Ativo", tone: "good", Icon: CircleCheck };
 }
 
+/** Opções do contrato no IXC que mudam o ciclo de cobrança (ou o bloqueio, que é do IXC). */
+function contractOptions(k: { exempt: boolean; noAlertUntil: string | null; lateNotice: boolean; autoBlock: boolean | null; noBlockUntil: string | null; paidUntil: string | null }): string[] {
+  const today = isoDay();
+  return [
+    k.exempt ? "Isento no IXC: sem referências automáticas nem SMS" : null,
+    k.noAlertUntil && k.noAlertUntil >= today ? `Sem SMS até ${date(k.noAlertUntil)} (não avisar até)` : null,
+    !k.lateNotice ? "Sem SMS depois do vencimento (sem aviso de atraso)" : null,
+    k.noBlockUntil && k.noBlockUntil >= today ? `Não bloquear até ${date(k.noBlockUntil)}` : null,
+    k.autoBlock === false ? "Sem bloqueio automático" : null,
+    k.paidUntil ? `Pago até ${date(k.paidUntil)}` : null,
+  ].filter((x): x is string => !!x);
+}
+
 export default async function ClientePage({ params }: Props) {
   const user = await requireUser();
   const id = parseId((await params).id);
@@ -134,6 +147,7 @@ export default async function ClientePage({ params }: Props) {
                             {planName ?? "Plano por identificar"}{k.amountKz ? ` · ${kz(k.amountKz)}` : ""}
                             {titles.length ? ` · ${titles.length} título${titles.length === 1 ? "" : "s"} em aberto (próximo a ${date(titles[0]!.dueDate)})` : " · sem títulos em aberto"}
                           </small>
+                          {contractOptions(k).length ? <small className="muted">{contractOptions(k).join(" · ")}</small> : null}
                         </div>
                         <Pill s={contractState(k.status, k.internetStatus)} />
                       </div>

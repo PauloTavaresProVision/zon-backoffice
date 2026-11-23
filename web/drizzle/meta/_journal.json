@@ -36,6 +36,13 @@
       "when": 1794737841123,
       "tag": "0004_appypay_testes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795455778700,
+      "tag": "0005_opcoes_contrato_ixc",
+      "breakpoints": true
     }
   ]
 }

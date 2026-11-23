@@ -1,6 +1,7 @@
 // Ciclo de cobrança: uma referência por título do IXC a vencer, e avisos por SMS a 7, 3 e 1 dia.
 import { and, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { logActivity } from "@/lib/activity";
+import { alertAdmin } from "@/lib/alerts";
 import { appypay, type AppyPayClient } from "@/lib/appypay";
 import { db, schema } from "@/lib/db";
 import { cycleFromDue, cycleMode, env, smsConfig, type AppyPayConfig } from "@/lib/env";
@@ -30,8 +31,17 @@ type Candidate = {
   customerName: string;
   phone: string | null;
   service: string;
+  noAlertUntil: string | null;
+  lateNotice: boolean;
   payment: typeof schema.payments.$inferSelect | null;
 };
+
+/** Porque é que as opções do contrato no IXC não deixam enviar a SMS hoje (null = pode). */
+export function smsBlockedBy(x: { noAlertUntil: string | null; lateNotice: boolean; dueDate: string }, today: string): string | null {
+  if (x.noAlertUntil && x.noAlertUntil >= today) return `contrato com "não avisar até" ${x.noAlertUntil.split("-").reverse().join("/")} no IXC`;
+  if (!x.lateNotice && x.dueDate < today) return "contrato sem aviso de atraso no IXC";
+  return null;
+}
 
 /**
  * Títulos em aberto de contratos ativos, de clientes não desativados, dentro da janela do ciclo.
@@ -46,7 +56,7 @@ async function candidates(today: string, receivableId?: number): Promise<Candida
   const rows = await db().select({
     receivableId: r.id, receivableIxcId: r.ixcId, amountKz: r.amountKz, dueDate: r.dueDate,
     contractId: k.id, contractIxcId: k.ixcId, customerId: c.id, customerName: c.name, phone: c.phone,
-    planName: schema.plans.name,
+    noAlertUntil: k.noAlertUntil, lateNotice: k.lateNotice, planName: schema.plans.name,
   }).from(r)
     .innerJoin(k, eq(k.id, r.contractId))
     .innerJoin(c, eq(c.id, k.customerId))
@@ -57,7 +67,8 @@ async function candidates(today: string, receivableId?: number): Promise<Candida
       sql`not exists (select 1 from ${schema.payments} p where p.ixc_receivable_id = ${r.ixcId} and p.status = 'paid')`,
       ...(receivableId
         ? [eq(r.id, receivableId)]
-        : [lte(r.dueDate, addDays(today, WINDOW_DAYS)), gte(r.dueDate, from && from > oldest ? from : oldest)]),
+        // Contrato isento no IXC: não leva referência automática (à mão, pelo título, ainda pode)
+        : [lte(r.dueDate, addDays(today, WINDOW_DAYS)), gte(r.dueDate, from && from > oldest ? from : oldest), eq(k.exempt, false)]),
     ))
     .orderBy(r.dueDate, r.id);
   if (!rows.length) return [];
@@ -206,7 +217,7 @@ export async function runCycle(): Promise<string> {
         continue;
       }
     }
-    if (!p?.appypayId || !canSms) continue;
+    if (!p?.appypayId || !canSms || smsBlockedBy(x, today)) continue;
     const days = daysFrom(x.dueDate, today);
     const kind = stageKind(days);
     if (await smsAlreadyHandled(p.id, kind)) continue;
@@ -221,6 +232,7 @@ export async function runCycle(): Promise<string> {
   const thanks = canSms ? await thankYous() : 0;
 
   if (failed && !created) throw new Error(`${failed} referências falharam: ${[...errors][0]}`);
+  if (failed) await alertAdmin("cycle:references", `${failed} referências por criar na AppyPay (${[...errors][0]}). Ver Cobrança.`);
   return [
     `${list.length} títulos no ciclo`,
     `${created} referências criadas`,
@@ -281,6 +293,11 @@ async function simulate(list: Candidate[], today: string, support: string | null
       entries.push({ ...base, kind: "reference", detail: `Criaria referência de ${kz(x.amountKz)}, válida até ${referenceLastDay(x.dueDate, today).split("-").reverse().join("/")}` });
     }
     const phone = angolaMobile(x.phone);
+    const blocked = smsBlockedBy(x, today);
+    if (blocked) {
+      entries.push({ ...base, kind: "skip", detail: `Sem SMS: ${blocked}` });
+      continue;
+    }
     entries.push(phone
       ? { ...base, kind: "sms", detail: `Enviaria SMS (${stageKind(days).replace("stage_", "fase ")} dias) para ${phone}: ${referenceSms({ name: x.customerName, service: x.service, dueDate: x.dueDate, today, entity, reference: x.payment?.reference ?? "000000000", amount: x.amountKz, support }).replace(/\n/g, " ")}` }
       : { ...base, kind: "skip", detail: "Sem telemóvel válido: não receberia SMS" });
